@@ -1,0 +1,749 @@
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use App\Providers\RouteServiceProvider;
+use Illuminate\Support\Facades\Session;
+use Illuminate\Http\Request;
+use App\Models\User;
+use App\Models\Usermeta;
+use App\Models\District;
+use App\Models\State;
+use App\Models\Block;
+use App\Models\Role;
+use App\Models\Namouser;
+use App\Models\Usermapping;
+use Illuminate\Foundation\Auth\RegistersUsers;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+
+
+class RegisterController extends Controller
+{
+    /*
+    |--------------------------------------------------------------------------
+    | Register Controller
+    |--------------------------------------------------------------------------
+    |
+    | This controller handles the registration of new users as well as their
+    | validation and creation. By default this controller uses a trait to
+    | provide this functionality without requiring any additional code.
+    |
+    */
+
+    use RegistersUsers;
+
+    /**
+     * Where to redirect users after registration.
+     *
+     * @var string
+     */
+    protected $redirectTo = RouteServiceProvider::HOME;
+
+    /**
+     * Create a new controller instance.
+     *
+     * @return void
+     */
+    public function __construct()
+    {
+        $this->middleware('guest');
+    }
+
+    /**
+     * Get a validator for an incoming registration request.
+     *
+     * @param  array  $data
+     * @return \Illuminate\Contracts\Validation\Validator
+     */
+
+
+    public function register(Request $request)
+    {
+
+        $password_plain =  $this->decryptAesGcm("64", $request->password);
+        $password_confirmation_plain = $this->decryptAesGcm("64", $request->password_confirmation);
+        $data = $request->all();
+        $data['password'] = $password_plain;
+        $data['password_confirmation'] = $password_confirmation_plain;
+        if (!hash_equals($password_plain, $password_confirmation_plain)) {
+            return back()->withErrors(['password' => 'Passwords do not match.']);
+        }
+        $this->validator($request->all())->validate();
+        event(new Registered($user = $this->create($data)));
+        // Session::flash('success', 'Please Login');
+        $success = "Your Registration Done Successfully, please login";
+        $request->session()->put('succ', $success);
+        redirect()->route('login')->withSuccess('Success message');;
+        // $this->guard()->login($user);
+
+        if ($response = $this->registered($request, $user)) {
+            return $response;
+        }
+
+        return $request->wantsJson()
+            ? new JsonResponse([], 201)
+            : redirect($this->redirectPath());
+    }
+
+    public function decryptAesGcm($passphrase, $jsonString)
+    {
+        $json = json_decode($jsonString, true);
+
+        if (!isset($json['ct'], $json['iv'], $json['s'])) {
+            throw new \Exception("Invalid encrypted payload");
+        }
+
+        // Decode
+        $cipherTag = base64_decode($json['ct']);
+        $iv = base64_decode($json['iv']);
+        $salt = base64_decode($json['s']);
+
+        // AES-GCM tag = last 16 bytes, ciphertext = rest
+        $tag = substr($cipherTag, -16);
+        $ciphertext = substr($cipherTag, 0, -16);
+
+        // Derive key using PBKDF2
+        $key = hash_pbkdf2("sha256", $passphrase, $salt, 100000, 32, true);
+
+        // Decrypt
+        $plaintext = openssl_decrypt(
+            $ciphertext,
+            'aes-256-gcm',
+            $key,
+            OPENSSL_RAW_DATA,
+            $iv,
+            $tag
+        );
+
+        if ($plaintext === false) {
+            throw new \Exception("Decryption failed or data tampered");
+        }
+
+        return $plaintext;
+    }
+
+
+    public function cryptoJsAesDecrypt($passphrase, $jsonString)
+    {
+        $jsondata = json_decode($jsonString, true);
+
+        $salt = hex2bin($jsondata["s"]);
+        $ct = base64_decode($jsondata["ct"]);
+        $iv  = hex2bin($jsondata["iv"]);
+        $concatedPassphrase = $passphrase . $salt;
+        $md5 = array();
+        $md5[0] = md5($concatedPassphrase, true);
+        $result = $md5[0];
+        for ($i = 1; $i < 3; $i++) {
+            $md5[$i] = md5($md5[$i - 1] . $concatedPassphrase, true);
+            $result .= $md5[$i];
+        }
+        $key = substr($result, 0, 32);
+        $data = openssl_decrypt($ct, 'aes-256-cbc', $key, true, $iv);
+        return json_decode($data, true);
+    }
+
+
+
+ 
+    public function showRegistrationForm(Request $request)
+    {
+
+        $role_name = $request->input('role');
+
+        // Common queries
+        $districts = District::whereStatus(true)->orderBy('name', 'ASC')->get();
+        $blocks    = Block::whereStatus(true)->orderBy('name', 'ASC')->get();
+        $state     = State::whereStatus(true)->orderBy('name', 'ASC')->get();
+
+        // Excluded slugs
+        $excluded = ['champion', 'smambassador', 'sai_user', 'author', 'gmambassador', 'caadmin', 'gram_panchayat', 'lbambassador', 'ghd', 'stateadmin'];
+
+        if ($role_name === 'bmFtby1maXQtaW5kaWEteW91dGgtY2x1Yg==') {
+            $roles = Role::where('groupof', 0)
+                ->where('slug', 'namo-fit-india-youth-club')
+                ->whereNotIn('slug', $excluded)
+                ->orderBy('name', 'ASC')
+                ->get();
+
+            $club_name = "Club Name";
+
+            return view('auth.coiregistration', compact('roles', 'state', 'districts', 'blocks', 'club_name'));
+        } elseif (in_array($role_name, ['bmFtby1maXQtaW5kaWEtY3ljbGluZy1jbHVi', 'namo-fit-india-cycling-club'])) {
+            $roles = Role::where('groupof', 0)
+                ->where('slug', 'namo-fit-india-cycling-club')
+                ->whereNotIn('slug', $excluded)
+                ->orderBy('name', 'ASC')
+                ->get();
+
+            $participant   = "Member Count";
+            $club_name     = "Club Name";
+            $listofcenter  = "Kindly contact your nearest SAI Centre to be a part of FIT India’s World Bicycle Day Celebrations.";
+
+            return view('auth.coiregistration', compact('roles', 'state', 'districts', 'blocks', 'participant', 'listofcenter', 'club_name'));
+        } elseif ($role_name === 'Y3ljbG90aG9uLTIwMjQ=') {
+            $roles = Role::where('groupof', 0)
+                ->where('slug', 'cyclothon-2024')
+                ->whereNotIn('slug', $excluded)
+                ->orderBy('name', 'ASC')
+                ->get();
+        } elseif ($role_name === 'bmF0aW9uYWwtc3BvcnRzLWRheS0yMDI1') {
+            $roles = Role::where('groupof', 1)
+                ->whereNotIn('slug', $excluded)
+                ->orderBy('name', 'ASC')
+                ->get();
+        } else {
+            $roles = Role::where('groupof', 1)
+                ->whereNotIn('slug', $excluded)
+                ->orderBy('name', 'ASC')
+                ->get();
+        }
+
+        return view('auth.register', compact('roles', 'state', 'districts', 'blocks'));
+    }
+
+
+
+    public function cyclothonshowRegistrationForm(Request $request)
+    {
+        try {
+            $role_name = "cyclothon-2024";
+            $roles = Role::where('groupof', 0)
+                ->where('slug', '=', $role_name)
+                ->whereNotIn('slug', ['champion', 'smambassador', 'sai_user', 'author', 'gmambassador', 'caadmin', 'gram_panchayat', 'lbambassador', 'ghd', 'stateadmin'])->orderBy('name', 'ASC')->get();
+                $state = State::whereStatus(true)->orderBy('name', 'ASC')->get();
+            return view('auth.cyclothonregister', compact('roles', 'state'));
+        } catch (Exception $e) {
+            return abort(404);
+        }
+    }
+
+    public function coiregistration(Request $request)
+    {
+        try {
+            $role_name = "cyclothon-2024";
+            $club_name_with_id = DB::table('users')
+                ->select(DB::raw('MIN(id) as id'), 'name') // One ID per name (smallest)
+                ->whereIn('role', ['namo-fit-india-cycling-club', 'namo-fit-india-youth-club']) // Filter by roles
+                ->groupBy('name') // Group by name to make each name unique
+                ->orderBy('name', 'asc') // Alphabetical order
+                ->whereNotIn('name', ['15', '25', '26', '31', '9114179370'])
+                ->get();
+            $roles = Role::where('groupof', 0)
+                ->where('slug', '=', $role_name)
+                ->whereNotIn('slug', ['champion', 'smambassador', 'sai_user', 'author', 'gmambassador', 'caadmin', 'gram_panchayat', 'lbambassador', 'ghd', 'stateadmin'])->orderBy('name', 'ASC')->get();
+            $state = State::whereStatus(true)->orderBy('name', 'ASC')->get();
+
+            $listofcenter = "Kindly contact your nearest SAI Centre to be a part of FIT India’s World Bicycle Day Celebrations.";
+            return view('auth.coiregistration', compact('roles', 'state', 'listofcenter', 'club_name_with_id', 'role_name'));
+        } catch (Exception $e) {
+            return abort(404);
+        }
+    }
+
+
+
+
+    protected function validator(array $data)
+    {
+
+        try {
+
+            if (!empty($data)) {
+
+                if (empty($data['role']) || empty($data['phone'])) {
+
+                    return abort(404);
+                }
+                // dd($data);
+                $role_name = $data['role'];
+                $phone = $data['phone'];
+                $records = DB::table('users')
+                    ->join('usermetas', 'usermetas.user_id', '=', 'users.id')
+                    ->where([
+                        ['users.email', '=', $data['email']],
+                        ['users.role', '=', $role_name],
+                        ['users.phone', '=', $phone]
+                    ])
+                    ->first();
+
+                if (empty($records)) {
+
+                    // $role_name = base64_decode($data['role_name']);
+
+                    if ($role_name == "cyclothon-2024") {
+
+                        $cyclothonrole = $data['cyclothonrole'];
+                        $records = DB::table('users')
+                            ->join('usermetas', 'usermetas.user_id', '=', 'users.id')
+                            ->where([
+                                ['users.email', '=', $data['email']],
+                                ['users.rolewise', '=', $role_name],
+                                ['users.phone', '=', $phone],
+                                ['usermetas.cyclothonrole', '=', $cyclothonrole]
+                            ])
+                            ->first();
+
+                        if (!empty($records)) {
+
+                            return Validator::make(
+                                $data,
+                                [
+                                    'email' => 'required|string|email|max:255|unique:users',
+                                    // 'phone' => 'required|digits:10',
+                                    'phone' => 'required|digits:10|unique:users',
+                                ],
+                                [
+                                    'email.unique' => 'Email already exist.',
+                                    'phone.unique' => 'Mobile number already exist.',
+                                ]
+                            );
+                        }
+
+                        return Validator::make(
+                            $data,
+                            [
+                                'cyclothonrole' => 'required|string|max:255',
+                                'name' => 'required|string|max:255',
+                                'role' => 'required',
+                                'email' => 'required|string|email|max:255',
+                                'phone' => 'required|digits:10',
+                                // 'pincode' => 'required|digits:6',
+                                // 'state' => 'required',
+                                // 'district' => 'required',
+                                // 'block' => 'required',
+                                // 'city' => 'required|regex:/^[\pL\s\-]+$/u',
+                                'password' => 'required|string|min:8|confirmed',
+                                'password_confirmation' => 'required',
+                                // 'captcha' => 'required|captcha',
+                                'captcha' => 'required',
+                                // 'cycle' => 'required',
+                            ],
+                            [
+                                'cyclothonrole.required' => 'Role name is required.',
+                                'name.required' => 'Your Name/School Name/Organisation Name field is required.',
+                                'role.required' => 'Role field is required.',
+                                'email.required' => 'Email field is required.',
+                                'email.email' => 'Please enter correct email format.',
+                                'email.unique' => 'Email already exist.',
+                                'phone.required' => 'Mobile field is required.',
+                                'phone.digits' => 'Mobile field must have 10 digit.',
+                                // 'pincode.required' => 'Pin code field is required.',
+                                // 'pincode.digits' => 'Pincode field must have 6 digit.',
+                                'phone.unique' => 'Mobile Number already exist.',
+                                // 'state.required' => 'State is required.',
+                                // 'district.required' => 'District is required.',
+                                // 'block.required' => 'Block field is required.',
+                                // 'city.required' => 'City field is required.',
+                                // 'city.regex' => 'Please enter character value only.',
+                                'password.required' => 'Password is required.',
+                                'password.min' => 'Please enter 8 digit value.',
+                                'password.confirmed' => 'Password does not match.',
+                                'password_confirmation.required' => 'Confirmation password is required.',
+                                // 'cycle.required' => 'Please select cycle type.',
+                                // 'captcha.required' => 'Captcha field is required.',
+                                // 'captcha.captcha' => 'Please fill correct value.',
+                            ]
+                        );
+                    } else if ($role_name == 'namo-fit-india-youth-club' || $role_name == "namo-fit-india-cycling-club") {
+                        // dd(222);
+                        return Validator::make(
+                            $data,
+                            [
+                                // 'name' => 'required|string|max:255',
+                                'name' => 'required|string|max:255|unique:users',
+                                'role' => 'required',
+                                'email' => 'required|string|email|max:255',
+                                'phone' => 'required|digits:10',
+                                'state' => 'required',
+                                'district' => 'required',
+                                'block' => 'required',
+                                'city' => 'required|regex:/^[\pL\s\-]+$/u',
+                                'password' => 'required|string|min:8|confirmed',
+                                'password_confirmation' => 'required',
+                                // 'captcha' => 'required|captcha',
+                                'captcha' => 'required',
+                            ],
+                            [
+                                'name.required' => 'Your Name/School Name/Organisation Name field is required.',
+                                'name.unique' => 'Club name already exist.',
+                                'role.required' => 'Role field is required.',
+                                'email.required' => 'Email field is required.',
+                                'email.email' => 'Please enter correct email format.',
+                                'email.unique' => 'Email already exist.',
+                                'phone.required' => 'Mobile field is required.',
+                                'phone.digits' => 'Mobile field must have 10 digit.',
+                                'phone.unique' => 'Mobile Number already exist.',
+                                'state.required' => 'State is required.',
+                                'district.required' => 'District is required.',
+                                'block.required' => 'Block field is required.',
+                                'city.required' => 'City field is required.',
+                                'city.regex' => 'Please enter character value only.',
+                                'password.required' => 'Password is required.',
+                                'password.min' => 'Please enter 8 digit value.',
+                                'password.confirmed' => 'Password does not match.',
+                                'password_confirmation.required' => 'Confirmation password is required.',
+                                // 'captcha.required' => 'Captcha field is required.',
+                                // 'captcha.captcha' => 'Please fill correct value.',
+                            ]
+                        );
+                    } else if (base64_decode($data['role_name']) == 'national-sports-day-2025') {
+
+                        return Validator::make(
+                            $data,
+                            [
+                                'name' => 'required|string|max:255',
+                                'role' => 'required',
+                                'email' => 'required|string|email|max:255|unique:users',
+                                'phone' => 'required|digits:10|unique:users',
+                                'state' => 'required',
+                                'district' => 'required',
+                                'block' => 'required',
+                                'city' => 'required|regex:/^[\pL\s\-]+$/u',
+                                'password' => 'required|string|min:8|confirmed',
+                                'password_confirmation' => 'required',
+                                // 'captcha' => 'required|captcha',
+                                'captcha' => 'required',
+                            ],
+                            [
+                                'name.required' => 'Your Name/School Name/Organisation Name field is required.',
+                                'role.required' => 'Role field is required.',
+                                'email.required' => 'Email field is required.',
+                                'email.email' => 'Please enter correct email format.',
+                                'email.unique' => 'Email already exist.',
+                                'phone.required' => 'Mobile field is required.',
+                                'phone.digits' => 'Mobile field must have 10 digit.',
+                                'phone.unique' => 'Mobile Number already exist.',
+                                'state.required' => 'State is required.',
+                                'district.required' => 'District is required.',
+                                'block.required' => 'Block field is required.',
+                                'city.required' => 'City field is required.',
+                                'city.regex' => 'Please enter character value only.',
+                                'password.required' => 'Password is required.',
+                                'password.min' => 'Please enter 8 digit value.',
+                                'password.confirmed' => 'Password does not match.',
+                                'password_confirmation.required' => 'Confirmation password is required.',
+                                // 'captcha.required' => 'Captcha field is required.',
+                                // 'captcha.captcha' => 'Please fill correct value.',
+                            ]
+                        );
+                    } else if ($data['role'] == 'school') {
+                        // echo "aaaa";die;
+                        return Validator::make(
+                            $data,
+                            [
+                                'name' => 'required|string|max:255',
+                                'role' => 'required',
+                                'udise' => 'required|numeric|digits:11',
+                                'email' => 'required|string|email|max:255|unique:users',
+                                'phone' => 'required|digits:10|unique:users',
+                                'state' => 'required',
+                                'district' => 'required',
+                                'block' => 'required',
+                                'city' => 'required|regex:/^[\pL\s\-]+$/u',
+                                'password' => 'required|string|min:8|confirmed',
+                                'password_confirmation' => 'required',
+                                // 'captcha' => 'required|captcha',
+                                'captcha' => 'required',
+                            ],
+                            [
+                                'name.required' => 'Your Name/School Name/Organisation Name field is required.',
+                                'role.required' => 'Role field is required.',
+                                'udise.required' => 'Udise Number field is required.',
+                                'udise.numeric' => 'Udise Number must have 11 digit.',
+                                'udise.digits' => 'Udise Number must have 11 digit.',
+                                'email.required' => 'Email field is required.',
+                                'email.email' => 'Please enter correct email format.',
+                                'email.unique' => 'Email already exist.',
+                                'phone.required' => 'Mobile field is required.',
+                                'phone.digits' => 'Mobile field must have 10 digit.',
+                                'phone.unique' => 'Mobile Number already exist.',
+                                'state.required' => 'State is required.',
+                                'district.required' => 'District is required.',
+                                'block.required' => 'Block field is required.',
+                                'city.required' => 'City field is required.',
+                                'city.regex' => 'Please enter character value only.',
+                                'password.required' => 'Password is required.',
+                                'password.min' => 'Please enter 8 digit value.',
+                                'password.confirmed' => 'Password does not match.',
+                                'password_confirmation.required' => 'Confirmation password is required.',
+                                // 'captcha.required' => 'Captcha field is required.',
+                                // 'captcha.captcha' => 'Please fill correct value.',
+                            ]
+                        );
+                    } else {
+                        // dd(1111111);
+                        return Validator::make(
+                            $data,
+                            [
+                                'name' => 'required|string|max:255',
+                                'role' => 'required',
+                                'email' => 'required|string|email|max:255|unique:users',
+                                'phone' => 'required|digits:10|unique:users',
+                                'state' => 'required',
+                                'district' => 'required',
+                                'block' => 'required',
+                                'city' => 'required|regex:/^[\pL\s\-]+$/u',
+                                'password' => 'required|string|min:8|confirmed',
+                                'password_confirmation' => 'required',
+                                // 'captcha' => 'required|captcha',
+                                'captcha' => 'required',
+                            ],
+                            [
+                                'name.required' => 'Your Name/School Name/Organisation Name field is required.',
+                                'role.required' => 'Role field is required.',
+                                'email.required' => 'Email field is required.',
+                                'email.email' => 'Please enter correct email format.',
+                                'email.unique' => 'Email already exist.',
+                                'phone.required' => 'Mobile field is required.',
+                                'phone.digits' => 'Mobile field must have 10 digit.',
+                                'phone.unique' => 'Mobile Number already exist.',
+                                'state.required' => 'State is required.',
+                                'district.required' => 'District is required.',
+                                'block.required' => 'Block field is required.',
+                                'city.required' => 'City field is required.',
+                                'city.regex' => 'Please enter character value only.',
+                                'password.required' => 'Password is required.',
+                                'password.min' => 'Please enter 8 digit value.',
+                                'password.confirmed' => 'Password does not match.',
+                                'password_confirmation.required' => 'Confirmation password is required.',
+                                // 'captcha.required' => 'Captcha field is required.',
+                                // 'captcha.captcha' => 'Please fill correct value.',
+                            ]
+                        );
+                    }
+                } else {
+                    return Validator::make(
+                        $data,
+                        [
+                            'email' => 'required|string|email|max:255|unique:users',
+                            // 'phone' => 'required|digits:10',
+                            'phone' => 'required|digits:10|unique:users',
+                        ],
+                        [
+                            'email.unique' => 'Email already exist.',
+                            'phone.unique' => 'Mobile number already exist.',
+                        ]
+                    );
+                }
+            } else {
+                return abort(404);
+            }
+        } catch (Exception $e) {
+            return abort(404);
+        }
+
+    }
+
+    /**
+     * Create a new user instance after a valid registration.
+     *
+     * @param  array  $data
+     * @return \App\Models\User
+     */
+
+
+    
+
+   protected function create(array $data)
+{
+    $role_name = $data['role'] ?? null;
+    $rolearr = Role::where('slug', $role_name)->select('id', 'slug', 'name')->first();
+
+    // Sanitize optional fields
+    $data = array_merge([
+        'participant_number' => null,
+        'user_join_club_id' => null,
+        'tshirtsize' => null,
+        'cycle' => null,
+        'cyclothonrole' => null,
+        'address_line_one' => null,
+        'address_line_two' => null,
+        'state' => null,
+        'district' => null,
+        'block' => null,
+        'city' => null,
+        'phone' => null,
+        'udise' => null,
+        'orgname' => null,
+        'pincode' => null
+    ], $data);
+
+    // Lookup for existing user
+    $records = DB::table('users')
+        ->join('usermetas', 'usermetas.user_id', '=', 'users.id')
+        ->where('users.email', $data['email'])
+        ->select('users.*', 'usermetas.*', 'usermetas.id as usermeta_id')
+        ->first();
+
+    if ($records) {
+        // If user exists, create Namouser entry
+        $user = Namouser::create([
+            'user_id' => $records->id,
+            'name' => $records->name,
+            'email' => $records->email,
+            'phone' => $records->phone,
+            'email_verified_at' => $records->email_verified_at,
+            'role' => $records->role,
+            'rolelabel' => $records->rolelabel,
+            'role_id' => $records->role_id,
+            'password' => $records->password,
+            'verified' => $records->verified,
+            'remember_token' => $records->remember_token,
+            'created_at' => $records->created_at,
+            'updated_at' => $records->updated_at,
+            'via' => $records->via,
+            'deviceid' => $records->deviceid,
+            'FCMToken' => $records->FCMToken,
+            'authid' => $records->authid,
+            'viamedium' => $records->viamedium,
+            'rolewise' => $records->rolewise,
+            'cycle' => $records->cycle,
+            'cyclothonrole' => $records->cyclothonrole,
+            'participant_number' => $records->participant_number,
+            'pincode' => $records->pincode,
+            'tshirtsize' => $records->tshirtsize,
+            'address_line_one' => $records->address_line_one,
+            'address_line_two' => $records->address_line_two,
+            'state' => $records->state,
+            'district' => $records->district,
+            'block' => $records->block,
+            'city' => $records->city
+        ]);
+
+        // Create mapping
+        Usermapping::create([
+            'user_id' => $records->id,
+            'register_for' => $role_name,
+            'status' => 1
+        ]);
+
+        // Update existing user info
+        User::where('id', $records->id)->update([
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'phone' => $data['phone'],
+            'role' => $role_name === 'cyclothon-2024' ? 'subscriber' : $role_name,
+            'rolelabel' => $role_name === 'cyclothon-2024' ? 'INDIVIDUAL' : $rolearr->name,
+            'rolewise' => $role_name === 'cyclothon-2024' ? 'cyclothon-2024' : null,
+            'role_id' => $rolearr->id ?? null,
+            'password' => Hash::make($data['password']),
+            'updated_at' => now()
+        ]);
+
+        // Update usermeta
+        Usermeta::where('id', $records->usermeta_id)->update([
+            'cycle' => $data['cycle'],
+            'cyclothonrole' => $data['cyclothonrole'],
+            'participant_number' => $data['participant_number'],
+            'pincode' => $data['pincode'],
+            'tshirtsize' => ($data['cyclothonrole'] === 'club' || $role_name === 'namo-fit-india-cycling-club') 
+                             ? $data['tshirtsize'] 
+                             : null,
+            'address_line_one' => $data['address_line_one'],
+            'address_line_two' => $data['address_line_two'],
+            'state' => $this->resolveLocation($data['state'], 'state'),
+            'district' => $this->resolveLocation($data['district'], 'district'),
+            'block' => $this->resolveLocation($data['block'], 'block'),
+            'city' => $data['city'],
+            'user_join_club_id' => $data['user_join_club_id']
+        ]);
+    } else {
+        // New user creation
+        $user = User::create([
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'phone' => $data['phone'],
+            'role' => $role_name,
+            'rolelabel' => $rolearr->name ?? null,
+            'role_id' => $rolearr->id ?? null,
+            'rolewise' => ($data['role_name'] ?? '') === 'bmF0aW9uYWwtc3BvcnRzLWRheS0yMDI1'
+                           ? base64_decode($data['role_name'])
+                           : ($role_name === 'cyclothon-2024' ? 'cyclothon-2024' : null),
+            'password' => Hash::make($data['password']),
+        ]);
+
+        if ($user->id) {
+            $usermeta = new Usermeta();
+            $usermeta->user_id = $user->id;
+            $usermeta->state = $this->resolveLocation($data['state'], 'state');
+            $usermeta->district = $this->resolveLocation($data['district'], 'district');
+            $usermeta->block = $this->resolveLocation($data['block'], 'block');
+            $usermeta->city = $data['city'];
+            $usermeta->udise = $data['udise'];
+            $usermeta->mobile = $data['phone'];
+            $usermeta->orgname = $data['orgname'];
+            $usermeta->pincode = $data['pincode'];
+            $usermeta->tshirtsize = ($data['cyclothonrole'] === 'club' || $role_name === 'namo-fit-india-cycling-club') 
+                                    ? $data['tshirtsize'] 
+                                    : null;
+            $usermeta->cycle = $data['cycle'];
+            $usermeta->cyclothonrole = $data['cyclothonrole'];
+            $usermeta->participant_number = $data['participant_number'];
+            $usermeta->user_join_club_id = $data['user_join_club_id'];
+            $usermeta->address_line_one = $data['address_line_one'];
+            $usermeta->address_line_two = $data['address_line_two'];
+            $usermeta->save();
+        }
+    }
+
+    return $user;
+}
+
+/**
+ * Resolve location names
+ */
+private function resolveLocation($value, $type)
+{
+    if (is_numeric($value)) {
+        switch ($type) {
+            case 'state':
+                return optional(State::find($value))->name;
+            case 'district':
+                return optional(District::find($value))->name;
+            case 'block':
+                return optional(Block::find($value))->name;
+        }
+    }
+    return $value;
+}
+
+
+    public function getDistrict(Request $request)
+    {
+        $state_id = $request->id;
+        $district_list = District::whereStatus(true)->where('state_id', $state_id)->orderby('name', 'asc')->get();
+        $district = '<option value="">Select District</option>';
+        if (!empty($district_list)) {
+            foreach ($district_list as $dist) {
+                $district .= '<option value="' . $dist['id'] . '">' . $dist['name'] . '</option>';
+            }
+        }
+
+        return $district;
+    }
+
+    public function getBlock(Request $request)
+    {
+        $block_id = $request->id;
+        $block_list = Block::whereStatus(true)->where('district_id', $block_id)->orderby('name')->get();
+
+        $block = '<option value="">Select Block</option>';
+
+        if (count($block_list) > 0) {
+            foreach ($block_list as $bck) {
+                $block .= '<option value="' . $bck['id'] . '">' . ucwords(strtolower($bck['name'])) . '</option>';
+            }
+        }
+        //else{
+        $block .= '<option value="NA">N/A</option>';
+        //}
+
+        return $block;
+    }
+}
