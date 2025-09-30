@@ -1,0 +1,25 @@
+.sunday-on-cyling .heading{
+    font-weight: bold;
+    font-size: 31px;
+    color: #434354;
+    text-align: center;
+}
+.sunday-on-cyling h2{
+    color: #000000;
+    font-size: 18px;
+    font-weight: bold;
+}
+.sunday-on-cyling h6{
+    font-size: 16px;
+    font-weight: 400;
+    color: #000000;
+}
+.sunday-on-cyling ul{
+    list-style: none;
+    padding-left: 0;
+}
+.sunday-on-cyling ul li{
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 12px;
+}

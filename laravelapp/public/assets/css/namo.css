@@ -1,0 +1,40 @@
+.namo h1{
+    font-size: 31px;
+    font-weight: bold;
+    color: #434354;
+}
+.namo .h-t-r{
+    font-weight: bold;
+    font-size: 14px;
+}
+.namo .nav{
+    border-bottom-color: #dedede;
+    border-top:1px solid  #dedede;
+}
+.namo .nav .nav-item{
+    padding-left: 15px;
+    padding-right: 15px;
+}
+.namo .nav .nav-item .nav-link{
+    border: 0;
+}
+.namo .nav .nav-item .nav-link{
+     font-size: 17px;
+    font-weight: bold;
+    text-transform: uppercase;
+    color: #000000;
+    opacity: 31%;
+}
+.namo .nav .nav-item .active{
+    font-size: 17px;
+    font-weight: bold;
+    text-transform: uppercase;
+    color: #000000;
+    border-bottom: 2px solid #47479C;
+    opacity: 100%;
+}
+.namo ol li{
+    font-size: 16px;
+    font-weight: 400;
+    color: #000000;
+}

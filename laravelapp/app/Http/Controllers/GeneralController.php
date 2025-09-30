@@ -1065,18 +1065,8 @@ class GeneralController extends Controller
     }
 
     public function fit_india_cycling_drive(){
-
-        $websitebanner = WebsiteBanner::where("id","=","15")->where('status',1)->orderBy('order', 'ASC')->first();
-        if(!empty($websitebanner)){
-
-            $websitebanner = $websitebanner['banner_url'];
-
-        }else{
-
-            $websitebanner = "https://fitindia.gov.in/resources/imgs/soc-11052025.png";
-        }
-        return view('cyclothon2024',compact('websitebanner'));
-        // dd($websitebanner);
+       
+        return view('general_pages.namo_fit_india_cycling_club');
     }
 
     public function fit_india_cycling_drive_update_banner(){

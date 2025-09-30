@@ -1,10 +1,5 @@
 <?php
-/*use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Admin\Auth\StateController;
-use App\Http\Controllers\Admin\Auth\DistrictController;
-use App\Http\Controllers\Admin\Auth\BlockController;
-//use App\Http\Controllers\Admin\Auth\RegisterController;
-use App\Http\Controllers\Admin\Auth\EventController;*/
+
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Admin\Auth\StateController;
@@ -55,12 +50,7 @@ use App\Http\Controllers\Admin\Auth\WebrewardController;
 use App\Http\Controllers\FitindiaDotNetController;
 use App\Http\Controllers\FitindiaDotNetreportController;
 use App\Http\Controllers\RssController;
-use App\Http\Middleware\XSSprotect;
-use App\Http\Controllers\Auth\SchoolController;
-use App\Http\Controllers\Admin\WebsiteQuickChageController;
 
-
-use App\Http\Controllers\WebNotificationController;
 use App\Http\Controllers\Admin\Auth\PushNotificationController;
 
 /* Use for Quiz master */
@@ -71,17 +61,14 @@ use App\Http\Controllers\Admin\Auth\QuizMaster\AppVersionController;
 use App\Http\Controllers\Admin\Auth\QuizMaster\AppBannerController;
 use App\Http\Controllers\Admin\Auth\QuizMaster\SocEventMasterController;
 use App\Http\Controllers\Admin\Auth\QuizMaster\QueryExportController;
+// New Development 
+use App\Http\Controllers\GeneralPage\GeneralPageController;
+Route::get('fit-india-cycling-drive', [GeneralPageController::class, 'fit_india_cycling_drive'])
+    ->name('fit_india_cycling_drive');
+Route::get('namo-cycling-club', [GeneralPageController::class, 'fit_india_namo_club'])
+    ->name('fit_india_namo_club');
+// End Development 
 
-/*
-|--------------------------------------------------------------------------
-| Web Routes
-|--------------------------------------------------------------------------
-|
-| Here is where you can register web routes for your application. These
-| routes are loaded by the RouteServiceProvider within a group which
-| contains the "web" middleware group. Now create something great!
-|
-*/
 Route::get('testing',[App\Http\Controllers\HomeController::class,'testing']);
 //Route::get('/', function () {    return view('welcome'); });
 
@@ -505,7 +492,7 @@ Route::view('fit-india-cyclothon-2020','fit-india-cyclothon-2020');
 Route::view('fit-india-prabhatpheri-2020','fit-india-prabhatpheri-2020');
 Route::view('fit-india-school','fit-india-school');
 Route::view('fit-india-youth-club-certification','fit-india-youth-club-certification');
-Route::view('namo-cycling-club','fit-india-namo-club');
+
 Route::view('namo-fit-india-youth-club','namo-fit-india-cycling-club');
 Route::view('fit-india-school-registration','fit-india-school-registration');
 Route::view('fit-india-youthclub-registration','fit-india-youthclub-registration');
@@ -976,7 +963,7 @@ Route::post('emailotpcheck', [App\Http\Controllers\GeneralController::class, 'em
 Route::post('mobileotpcheck', [App\Http\Controllers\GeneralController::class, 'mobile_otp_check'])->name('mobileotpcheck');
 Route::get('useremailw', [App\Http\Controllers\GeneralController::class, 'useremailw'])->name('useremailw');
 
-Route::get('fit-india-cycling-drive', [App\Http\Controllers\GeneralController::class, 'fit_india_cycling_drive'])->name('fit_india_cycling_drive');
+
 Route::get('fit-india-cycling-drive-update-banner', [App\Http\Controllers\GeneralController::class, 'fit_india_cycling_drive_update_banner'])->name('fit_india_cycling_drive_update_banner');
 Route::get('fit-india-cycling-drive-app-update-banner', [App\Http\Controllers\GeneralController::class, 'fit_india_cycling_drive_app_update_banner'])->name('fit_india_cycling_drive_app_update_banner');
 Route::get('ankit',function(){
